@@ -39,4 +39,4 @@ Network APIs are optional. Parsing, policy restriction, authorization inspection
 
 ## Explicit exclusions
 
-Version 0.1.x does not support x402 v1, non-sponsored Stellar exact payments, classic Stellar payments, arbitrary Soroban calls, multiple transfers, `upto`, batch settlement, facilitator operation, smart-account signature verification in conformance v1, or authoritative on-chain finality checks.
+Version 0.2.x does not support x402 v1, non-sponsored Stellar exact payments, classic Stellar payments, arbitrary Soroban calls, multiple transfers, `upto`, batch settlement, facilitator operation, smart-account signature verification in conformance v1, or authoritative on-chain finality checks.

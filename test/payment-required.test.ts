@@ -134,3 +134,16 @@ test("Mainnet is fail-closed until explicitly enabled for one origin", () => {
 
   assert.equal(intent.network, "stellar:pubnet");
 });
+
+
+test("cross-origin services require a wallet-owned allowlist and preserve the caller binding", () => {
+  const challenge = paymentRequired();
+  const context = {origin: "https://shop.example", payer: PAYER, network: "stellar:testnet" as const};
+  assert.throws(() => guardPaymentRequired(challenge, context));
+  const intent = guardPaymentRequired(challenge, context, {allowedResourceOrigins: ["https://merchant.example"]});
+  assert.equal(intent.origin, context.origin);
+  assert.equal(intent.resource.url, challenge.resource.url);
+  assert.notEqual(intent.fingerprint, guardPaymentRequired(challenge, {...context, origin: "https://merchant.example"}).fingerprint);
+  assert.throws(() => guardPaymentRequired(challenge, {...context, requestUrl: "https://merchant.example/other"},
+    {allowedResourceOrigins: ["https://merchant.example"]}));
+});

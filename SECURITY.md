@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| Latest 0.1.x | Yes |
+| Latest 0.2.x | Yes |
 | Older previews | No |
 
 ## Reporting

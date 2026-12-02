@@ -29,6 +29,7 @@ export {createHttpsReceiptResolver, recoverPendingReceipts} from "./receipts.js"
 export {
   authorizationPayloadHash,
   guardAuthorizationEntry,
+  reviewAuthorizationIntent,
   inspectDirectTokenTransfer,
 } from "./soroban.js";
 export {

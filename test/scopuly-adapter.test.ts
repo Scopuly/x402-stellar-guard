@@ -55,3 +55,18 @@ test("wallet conformance version 1 rejects smart-account addresses explicitly", 
     (error: unknown) => (error as {code?: string}).code === "X402_CONFORMANCE_ACCOUNT_UNSUPPORTED",
   );
 });
+
+
+test("x402 adapter forwards independent requirements without a generic signing fallback", async () => {
+  const old = provider("TESTNET", Networks.TESTNET);
+  let legacyCalled = false;
+  old.signAuthEntry = async () => { legacyCalled = true; return {signedAuthEntry: "legacy"}; };
+  const options = {address: PAYER, networkPassphrase: Networks.TESTNET, paymentRequired: "original-header", requestUrl: "https://merchant.example/data"};
+  await assert.rejects(createScopulyProviderAdapter(old).signX402Payment!("xdr", options));
+  assert.equal(legacyCalled, false);
+  const current = {...old, signX402Payment: async (authEntry: string, received: typeof options) => {
+    assert.equal(authEntry, "xdr"); assert.equal(received, options);
+    return {signedAuthEntry: "guarded"};
+  }};
+  assert.equal((await createScopulyProviderAdapter(current).signX402Payment!("xdr", options)).signedAuthEntry, "guarded");
+});

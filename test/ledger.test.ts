@@ -25,12 +25,50 @@ const setup = () => {
 test("reserves and authorizes without persisting raw signing material", () => {
   const {storage, ledger, intent, authorization} = setup();
   const record = ledger.reserve({intent, authorization, now: Date.UTC(2026, 7, 13)});
-  const authorized = ledger.authorize(record.id);
+  const authorized = ledger.authorize(record.id, record.createdAt + 1);
   const raw = storage.getItem("scopuly_x402_guard_v1:ledger") ?? "";
 
   assert.equal(authorized.status, "authorized");
   assert.equal(raw.includes("authEntry"), false);
   assert.equal(raw.includes("signedAuthEntry"), false);
+});
+
+test("authorize requires a current signing reservation in the same UTC day", () => {
+  const scenarios = [
+    {now: Date.UTC(2026, 7, 13, 12), elapsed: 10 * 60_000, valid: true},
+    {now: Date.UTC(2026, 7, 13, 12), elapsed: 10 * 60_000 + 1, valid: false},
+    {now: Date.UTC(2026, 7, 13, 23, 59, 59), elapsed: 1_000, valid: false},
+  ];
+  for (const {now, elapsed, valid} of scenarios) {
+    const {ledger, intent, authorization} = setup();
+    const record = ledger.reserve({intent, authorization, now});
+    const finish = () => ledger.authorize(record.id, now + elapsed);
+    if (valid) {
+      const authorized = finish();
+      assert.equal(authorized.status, "authorized");
+      assert.deepEqual(finish(), authorized);
+      assert.equal(ledger.getDailySummary(intent.network, PAYER, intent.dailyLimitAtomic, now).spentAtomic, intent.amountAtomic);
+    }
+    else {
+      assert.throws(finish, {code: "X402_SIGNING_RESERVATION_EXPIRED"});
+      assert.deepEqual(ledger.list(), [record]);
+    }
+  }
+});
+
+test("an opted-in loopback origin survives storage reload", () => {
+  const {storage, ledger, authorization} = setup();
+  const origin = "http://localhost:5173";
+  const intent = guardPaymentRequired({...paymentRequired(), resource: {url: `${origin}/data`}}, {
+    origin, payer: PAYER, network: "stellar:testnet",
+  }, {allowLocalhost: true});
+  const review = guardAuthorizationEntry(authorization.authEntry, Networks.TESTNET, intent, {
+    currentLedger: 1_000_000,
+  });
+  const record = ledger.reserve({intent, authorization: review});
+  const reopened = new PaymentLedger({storage});
+  assert.equal(reopened.list()[0]?.origin, origin);
+  assert.equal(reopened.authorize(record.id, record.createdAt).status, "authorized");
 });
 
 test("enforces monotonic ledger state transitions", () => {
@@ -170,6 +208,26 @@ test("attaches only a metadata-matching delivered receipt", () => {
     }, {origin: intent.origin, payer: PAYER, now: now + 3_000}),
     (error: unknown) => (error as {code?: string}).code === "X402_RECEIPT_MISMATCH",
   );
+});
+
+test("keeps the settlement hash through fulfillment and delivery", () => {
+  const {ledger, intent, authorization} = setup();
+  const record = ledger.reserve({intent, authorization});
+  ledger.authorize(record.id, record.createdAt);
+  const context = {origin: intent.origin, payer: PAYER, now: record.createdAt + 2_000};
+  const receipt = {
+    id: "a".repeat(32), status: "settled" as const, network: intent.network,
+    asset: intent.asset.contract, amountAtomic: intent.amountAtomic, payer: PAYER, payTo: PAY_TO,
+    transaction: "b".repeat(64), createdAt: new Date(record.createdAt + 1_000).toISOString(),
+  };
+  const settled = ledger.attachReceipt(receipt, context);
+  assert.throws(() => ledger.fail(record.id), {code: "X402_LEDGER_STATE_INVALID"});
+  assert.deepEqual(ledger.list(), [settled]);
+  const fulfilling = ledger.attachReceipt({...receipt, status: "fulfilling", transaction: ""}, context);
+  assert.equal(fulfilling.receipt?.transaction, settled.receipt?.transaction);
+  const delivered = ledger.attachReceipt({...receipt, status: "delivered"}, context);
+  assert.equal(delivered.status, "delivered");
+  assert.equal(delivered.receipt?.transaction, settled.receipt?.transaction);
 });
 
 test("fails closed instead of trusting corrupted persisted records", () => {

@@ -1,6 +1,6 @@
 # API reference
 
-This reference describes the public API of `@scopuly/x402-stellar-guard` 0.1.x. The package is ESM-only and does not sign or submit payments.
+This reference describes the public API of `@scopuly/x402-stellar-guard` 0.2.x. The package is ESM-only and does not sign or submit payments.
 
 ## Main entry point
 
@@ -58,7 +58,7 @@ This mechanism binds application state; it does not replace wallet PIN, biometri
 Key operations:
 
 - `reserve({intent, authorization, serviceName?, now?})` persists that authorization fingerprint in a separate replay journal and reserves budget before signing;
-- `authorize(id)` records a successful signature;
+- `authorize(id)` records a successful signature while the reservation is active, within its original UTC day and within the daily budget. The caller must keep the signature private until this step succeeds;
 - `markSubmitted(id)` records facilitator submission;
 - `fail(id, errorCode?)` records a terminal local failure;
 - `attachReceipt(receipt, context)` metadata-matches an application receipt and persists its ID in a replay journal;
@@ -68,7 +68,9 @@ Key operations:
 
 An attempted fingerprint is never reusable while this package's storage remains intact, including after a local failure or history rotation; retry with a newly generated authorization entry and nonce. Authorization and receipt replay journals fail closed if corrupted or if their 10,000-entry safety bound is reached. Only `clear({includeReplayJournal: true})` explicitly removes them. Storage prevents accidental replay and enforces a local budget only while its integrity and persistence hold. It is not tamper-evident.
 
-Ledger transitions are checked: `signing → authorized → submitted`, with receipt-driven terminal or unresolved states. Repeated `authorize`/`markSubmitted` calls in their current state are idempotent; invalid downgrades and changing `delivered` to `failed` are rejected.
+Ledger transitions are checked: `signing → authorized → submitted`, with receipt-driven terminal or unresolved states. Repeated `authorize`/`markSubmitted` calls in their current state are idempotent. A settled receipt can move through fulfillment and delivery, retaining its transaction hash. Delivery ends the lifecycle. An expired reservation requires a fresh request and authorization review.
+
+HTTP loopback origins accepted by `guardPaymentRequired` with `allowLocalhost` can be stored and read by the ledger. The receipt resolver still requires HTTPS.
 
 ### Receipts and inspection
 

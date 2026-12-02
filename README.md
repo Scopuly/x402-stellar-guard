@@ -8,7 +8,7 @@ Wallet-grade safety, policy, receipts, and conformance tooling for x402 v2 payme
 
 Built and maintained by [Scopuly](https://scopuly.com). The package is based on the payment-safety boundaries implemented in Scopuly Mobile and its paired browser extension.
 
-> Status: `0.1.0` public preview. The API is intentionally limited to Stellar `exact` payments with explicit user approval. This package has not received an independent security audit. Do not enable unattended Mainnet spending with this release.
+> Status: `0.2.1` public preview. The API is intentionally limited to Stellar `exact` payments with explicit user approval. This package has not received an independent security audit. Do not enable unattended Mainnet spending with this release.
 
 ## Why this exists
 
@@ -104,7 +104,7 @@ const policy = createDefaultGuardPolicy({
 });
 ```
 
-The 0.1.x built-in ceilings are intentionally conservative:
+The built-in ceilings are intentionally conservative:
 
 | Network | Per payment | Daily budget | Default |
 | --- | ---: | ---: | --- |

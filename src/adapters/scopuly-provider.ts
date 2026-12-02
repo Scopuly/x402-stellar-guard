@@ -1,6 +1,6 @@
 import {networkToPassphrase} from "../constants.js";
 import {ConformanceError} from "../errors.js";
-import type {StellarWalletAdapter, StellarX402Network} from "../types.js";
+import type {StellarWalletAdapter, StellarX402Network, X402SigningOptions} from "../types.js";
 
 interface ProviderError {
   code?: number;
@@ -17,6 +17,7 @@ interface ProviderResult {
 }
 
 export interface ScopulyProvider {
+  signX402Payment?(authEntry: string, options: X402SigningOptions): Promise<ProviderResult>;
   isScopuly?: boolean;
   platform?: string;
   requestAccess?(): Promise<ProviderResult>;
@@ -52,6 +53,15 @@ export const createScopulyProviderAdapter = (provider: ScopulyProvider): Stellar
   }
 
   return {
+    async signX402Payment(authEntry, options) {
+      if (typeof provider.signX402Payment !== "function") {
+        throw new ConformanceError("Update Scopuly to sign payments with independent requirements.", "SCOPULY_X402_UNSUPPORTED");
+      }
+      const result = await provider.signX402Payment(authEntry, options);
+      if (result.error) throw providerError(result, "Scopuly rejected the x402 payment.");
+      if (!result.signedAuthEntry) throw new ConformanceError("Scopuly returned no signature.", "SCOPULY_SIGNATURE_MISSING");
+      return {signedAuthEntry: result.signedAuthEntry, ...(result.signerAddress ? {signerAddress: result.signerAddress} : {})};
+    },
     async getAddress() {
       const access = provider.requestAccess ? await provider.requestAccess() : undefined;
       if (access?.error) throw providerError(access, "Scopuly access request failed.");
