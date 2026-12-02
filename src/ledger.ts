@@ -53,6 +53,13 @@ const RECEIPT_STATUSES = new Set<SettlementStatus>([
   "settlement_unknown",
 ]);
 
+const SETTLED_RECEIPT_STATUSES = new Set<SettlementStatus>(["settled", "fulfilling", "delivered"]);
+
+const hasConfirmedSettlement = (receipt: StoredReceipt | null): boolean => (
+  receipt?.status === "settled"
+  || (receipt?.status === "fulfilling" && /^[a-f0-9]{64}$/i.test(receipt.transaction))
+);
+
 const isPaymentRecordStatus = (value: unknown): value is PaymentRecordStatus => (
   typeof value === "string" && PAYMENT_RECORD_STATUSES.has(value as PaymentRecordStatus)
 );
@@ -85,7 +92,7 @@ const normalizeTimestamp = (value: unknown, fallback = Date.now()): number => {
 
 const isCounted = (record: PaymentRecord, now: number): boolean => {
   if (!COUNTED_STATUSES.has(record.status)) return false;
-  return record.status !== "signing" || now - record.updatedAt <= SIGNING_RESERVATION_TTL_MS;
+  return record.status !== "signing" || now - record.createdAt <= SIGNING_RESERVATION_TTL_MS;
 };
 
 const dailyKey = (day: string, network: string, payer: string): string => `${day}|${network}|${payer}`;
@@ -177,6 +184,8 @@ export class PaymentLedger {
   reserve(options: ReservePaymentOptions): PaymentRecord {
     const now = normalizeTimestamp(options.now);
     const {intent, authorization} = options;
+    // Guarded intents can opt into HTTP loopback origins. Preserve those origins in storage.
+    const origin = normalizeHttpsOrigin(intent.origin, true);
 
     let expectedAuthorizationFingerprint = "";
     let expectedIntentFingerprint = "";
@@ -202,7 +211,8 @@ export class PaymentLedger {
     }
 
     if (
-      !/^[a-f0-9]{64}$/.test(authorization.fingerprint)
+      !origin || origin !== intent.origin
+      || !/^[a-f0-9]{64}$/.test(authorization.fingerprint)
       || authorization.fingerprint !== expectedAuthorizationFingerprint
       || !/^[a-f0-9]{64}$/.test(intent.fingerprint)
       || intent.fingerprint !== expectedIntentFingerprint
@@ -257,7 +267,7 @@ export class PaymentLedger {
       createdAt: now,
       updatedAt: now,
       day: utcDay(now),
-      origin: intent.origin,
+      origin,
       serviceName: sanitizeText(options.serviceName, 120),
       network: intent.network,
       payer: intent.payer,
@@ -282,6 +292,7 @@ export class PaymentLedger {
   }
 
   authorize(id: string, now = Date.now()): PaymentRecord {
+    const timestamp = normalizeTimestamp(now);
     const record = this.requireRecord(id);
 
     if (record.status === "authorized") return record;
@@ -291,13 +302,22 @@ export class PaymentLedger {
         "X402_LEDGER_STATE_INVALID",
       );
     }
+    if (timestamp < record.updatedAt || record.day !== utcDay(timestamp) || !isCounted(record, timestamp)) {
+      throw new PaymentLedgerError("The signing reservation has expired.", "X402_SIGNING_RESERVATION_EXPIRED");
+    }
+
+    // The active reservation is already included in the total.
+    const summary = this.getDailySummary(record.network, record.payer, record.dailyLimitAtomic, timestamp);
+    if (BigInt(summary.spentAtomic) > BigInt(summary.limitAtomic)) {
+      throw new PaymentLedgerError("Payment would exceed the current daily policy limit.", "X402_DAILY_LIMIT_EXCEEDED");
+    }
 
     const spend = this.readDailySpend();
     const key = dailyKey(record.day, record.network, record.payer);
     spend[key] = (BigInt(spend[key] ?? "0") + BigInt(record.amountAtomic)).toString();
-    this.writeDailySpend(spend, now);
+    this.writeDailySpend(spend, timestamp);
 
-    return this.update(id, {status: "authorized", errorCode: ""}, now);
+    return this.update(id, {status: "authorized", errorCode: ""}, timestamp);
   }
 
   markSubmitted(id: string, now = Date.now()): PaymentRecord {
@@ -315,9 +335,9 @@ export class PaymentLedger {
   fail(id: string, errorCode = "PAYMENT_FAILED", now = Date.now()): PaymentRecord {
     const record = this.requireRecord(id);
     if (record.status === "failed") return record;
-    if (record.status === "delivered") {
+    if (record.status === "delivered" || hasConfirmedSettlement(record.receipt)) {
       throw new PaymentLedgerError(
-        "A delivered payment cannot transition to failed.",
+        "A confirmed payment cannot transition to failed.",
         "X402_LEDGER_STATE_INVALID",
       );
     }
@@ -331,7 +351,7 @@ export class PaymentLedger {
     const now = normalizeTimestamp(context.now);
     const id = typeof receipt.id === "string" ? receipt.id.trim().toLowerCase() : "";
     const transaction = typeof receipt.transaction === "string" ? receipt.transaction.trim().toLowerCase() : "";
-    const origin = normalizeHttpsOrigin(context.origin);
+    const origin = normalizeHttpsOrigin(context.origin, true);
     const createdAt = Date.parse(receipt.createdAt);
     const amountAtomic = assertAtomicAmount(receipt.amountAtomic, "receipt.amountAtomic");
     const servedAt = receipt.deliveredAt ?? receipt.settledAt ?? receipt.servedAt ?? receipt.createdAt;
@@ -386,8 +406,9 @@ export class PaymentLedger {
       existing?.receipt
       && (
         existing.receipt.createdAt !== receipt.createdAt
-        || (existing.receipt.transaction && transaction && existing.receipt.transaction !== transaction)
+        || (existing.receipt.transaction && transaction && existing.receipt.transaction.toLowerCase() !== transaction)
         || (existing.receipt.status === "delivered" && receipt.status !== "delivered")
+        || (hasConfirmedSettlement(existing.receipt) && !SETTLED_RECEIPT_STATUSES.has(receipt.status))
       )
     ) {
       throw new PaymentLedgerError(
@@ -429,7 +450,7 @@ export class PaymentLedger {
     const storedReceipt: StoredReceipt = {
       id,
       status: receipt.status,
-      transaction,
+      transaction: transaction || existing?.receipt?.transaction || "",
       createdAt: receipt.createdAt,
       servedAt,
       updatedAt: now,
@@ -604,7 +625,8 @@ export class PaymentLedger {
       || Number(updatedAt) < Number(createdAt)
       || record.day !== utcDay(Number(createdAt))
       || typeof record.origin !== "string"
-      || normalizeHttpsOrigin(record.origin) !== record.origin
+      || !record.origin
+      || normalizeHttpsOrigin(record.origin, true) !== record.origin
       || typeof record.serviceName !== "string"
       || record.serviceName.length > 120
       || typeof record.network !== "string"

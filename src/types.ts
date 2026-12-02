@@ -194,7 +194,15 @@ export interface DailySpendSummary {
   isLimitReached: boolean;
 }
 
+export interface X402SigningOptions {
+  address: string;
+  networkPassphrase: string;
+  paymentRequired: X402PaymentRequired | string;
+  requestUrl: string;
+}
+
 export interface StellarWalletAdapter {
+  signX402Payment?(authEntry: string, options: X402SigningOptions): Promise<{signedAuthEntry: string; signerAddress?: string}>;
   getAddress(): Promise<string>;
   getNetwork(): Promise<{
     network: StellarX402Network;

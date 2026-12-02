@@ -24,6 +24,22 @@ The safety model in this repository was derived from the x402 implementation pat
 - reusable guard and wallet conformance reports;
 - a published Scopuly provider adapter.
 
-These new surfaces are covered by this repository's unit, type, lint, and build checks. The provider adapter is also tested against the real Scopuly provider convention that reports `PUBLIC` or `TESTNET` plus an authoritative passphrase. They are not yet the import source used by the Scopuly application. A follow-up migration should replace the corresponding in-app modules with this npm package and run the complete Scopuly provider, extension, mobile, Testnet, and Mainnet acceptance matrix before removing the legacy copies.
+Guard 0.2.0 is imported by the Scopuly extension and signer for
+independent PAYMENT-REQUIRED parsing, exact transfer binding and final ledger /
+absolute-deadline validation. The explicit provider method is `signX402Payment`;
+its adapter never falls back to generic `signAuthEntry`.
 
-No claim in this document substitutes for that end-to-end acceptance run. Source parity, package verification, production consumption, and live-network acceptance are separate release gates.
+The application keeps its persistent spending journal, PIN/biometric approval,
+receipt recovery and key storage. This preserves existing payment history and
+replay protection. Its current rollout policy is converted to the Guard policy
+shape with built-in ceilings intact. The one-time approval binds both the XDR
+and the intent fingerprint/deadline.
+
+`reviewAuthorizationIntent` is a structural preview only. A signer must still call
+`guardAuthorizationEntry` with a fresh ledger before using a key. Cross-origin
+service access is denied by default; `allowedResourceOrigins` is a wallet-owned
+allowlist, never a field to copy from a dApp. Keep the actual requesting origin
+in GuardContext so fingerprints and rollout policy remain caller-bound.
+
+Local package checks and mocked integration tests do not establish acceptance on
+a physical device or a live network.

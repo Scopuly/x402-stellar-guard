@@ -1,8 +1,24 @@
 # Changelog
 
-Notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/) during the public preview, with breaking API changes reserved for minor versions until 1.0.
-
 ## [Unreleased]
+
+## 0.2.1 - 2026-12-03
+
+This release fixes important issues in payment authorization and receipt handling. Developers using earlier versions should upgrade to `0.2.1`.
+
+- Revalidate the signing reservation and daily budget before recording an authorization.
+- Preserve settlement status and transaction references during receipt updates.
+- Support reading and writing ledger records for opted-in HTTP loopback origins.
+- Update the Stellar SDK and refresh its dependency resolutions.
+
+## 0.2.0 - 2026-10-15
+
+- Add structural authorization-to-intent review for offline previews; fresh ledger validation remains mandatory before signing.
+- Bind signing to an absolute review deadline and validate runtime timeout values.
+- Permit separate service origins only through a wallet-owned allowlist, preserving caller and exact resource binding.
+- Add an explicit Scopuly x402 adapter method with independent payment requirements and no legacy fallback.
+
+Notable changes are documented here. This project follows [Semantic Versioning](https://semver.org/) during the public preview, with breaking API changes reserved for minor versions until 1.0.
 
 ## [0.1.0] - 2026-08-13
 

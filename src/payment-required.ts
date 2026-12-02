@@ -253,6 +253,8 @@ export const parsePaymentRequired = (input: unknown): X402PaymentRequired => {
 export interface GuardPaymentOptions {
   policy?: GuardPolicy;
   allowLocalhost?: boolean;
+  /** Wallet-owned allowlist for services hosted separately from the requesting dApp. */
+  allowedResourceOrigins?: readonly string[];
 }
 
 export const guardPaymentRequired = (
@@ -283,7 +285,8 @@ export const guardPaymentRequired = (
     );
   }
 
-  if (new URL(resourceUrl).origin !== origin) {
+  if (new URL(resourceUrl).origin !== origin
+    && !options.allowedResourceOrigins?.includes(new URL(resourceUrl).origin)) {
     throw new PaymentRequiredError(
       "PAYMENT-REQUIRED resource origin does not match the requesting origin.",
       "X402_RESOURCE_ORIGIN_MISMATCH",

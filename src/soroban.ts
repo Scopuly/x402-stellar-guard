@@ -7,6 +7,7 @@ import {
 import {Buffer} from "buffer";
 
 import {
+  DEFAULT_MAX_TIMEOUT_SECONDS,
   MAX_AUTHORIZATION_LEDGER_WINDOW,
   STELLAR_LEDGER_CLOSE_SECONDS,
   passphraseToNetwork,
@@ -253,15 +254,22 @@ export interface GuardAuthorizationOptions {
   currentLedger: number;
   maxLedgerWindow?: number;
   estimatedLedgerCloseSeconds?: number;
+  /** Absolute wallet-owned deadline, retained from initial receipt through approval. */
+  deadline?: number;
+  now?: number;
 }
 
-export const guardAuthorizationEntry = (
+export const reviewAuthorizationIntent = (
   authEntry: string,
   networkPassphrase: string,
   intent: GuardedPaymentIntent,
-  options: GuardAuthorizationOptions,
 ): AuthorizationReview => {
   const network = passphraseToNetwork(networkPassphrase);
+
+  if (!intent || !Number.isSafeInteger(intent.maxTimeoutSeconds)
+    || intent.maxTimeoutSeconds <= 0 || intent.maxTimeoutSeconds > DEFAULT_MAX_TIMEOUT_SECONDS) {
+    throw new AuthorizationGuardError("Payment intent timeout is invalid.", "X402_TIMEOUT_INVALID");
+  }
 
   if (!network || network !== intent.network) {
     throw new AuthorizationGuardError(
@@ -272,43 +280,6 @@ export const guardAuthorizationEntry = (
 
   const {preimage, authorization, envelopeType, boundAddress} = decodeAuthorization(authEntry, networkPassphrase);
   const expirationLedger = Number(authorization.signatureExpirationLedger());
-  const currentLedger = Number(options.currentLedger);
-  const maxLedgerWindow = options.maxLedgerWindow ?? MAX_AUTHORIZATION_LEDGER_WINDOW;
-  const estimatedLedgerCloseSeconds = options.estimatedLedgerCloseSeconds ?? STELLAR_LEDGER_CLOSE_SECONDS;
-
-  if (!Number.isSafeInteger(currentLedger) || currentLedger <= 0) {
-    throw new AuthorizationGuardError("Current Stellar ledger is invalid.", "X402_CURRENT_LEDGER_INVALID");
-  }
-
-  if (
-    !Number.isSafeInteger(maxLedgerWindow)
-    || maxLedgerWindow <= 0
-    || maxLedgerWindow > MAX_AUTHORIZATION_LEDGER_WINDOW
-    || !Number.isFinite(estimatedLedgerCloseSeconds)
-    || estimatedLedgerCloseSeconds <= 0
-    || estimatedLedgerCloseSeconds > 60
-  ) {
-    throw new AuthorizationGuardError(
-      "Authorization ledger-window configuration is invalid.",
-      "X402_AUTHORIZATION_WINDOW_INVALID",
-    );
-  }
-
-  if (!Number.isSafeInteger(expirationLedger) || expirationLedger <= currentLedger) {
-    throw new AuthorizationGuardError("Payment authorization has expired.", "X402_AUTHORIZATION_EXPIRED");
-  }
-
-  const timeoutLedgerWindow = Math.ceil(intent.maxTimeoutSeconds / estimatedLedgerCloseSeconds);
-  const allowedLedgerWindow = Math.min(maxLedgerWindow, timeoutLedgerWindow);
-
-  if (expirationLedger > currentLedger + allowedLedgerWindow) {
-    throw new AuthorizationGuardError(
-      "Payment authorization lifetime exceeds the payment timeout or policy limit.",
-      "X402_AUTHORIZATION_TOO_LONG",
-      {allowedLedgerWindow, timeoutLedgerWindow},
-    );
-  }
-
   if (boundAddress && boundAddress !== intent.payer) {
     throw new AuthorizationGuardError(
       "Authorization is bound to a different Stellar account.",
@@ -363,4 +334,63 @@ export const guardAuthorizationEntry = (
     boundAddress,
     payment: Object.freeze({...payment, issues: Object.freeze([...payment.issues])}),
   });
+};
+
+/** Validate the exact reviewed transfer and its expiry against a freshly fetched ledger. */
+export const guardAuthorizationEntry = (
+  authEntry: string,
+  networkPassphrase: string,
+  intent: GuardedPaymentIntent,
+  options: GuardAuthorizationOptions,
+): AuthorizationReview => {
+  const review = reviewAuthorizationIntent(authEntry, networkPassphrase, intent);
+  const {expirationLedger} = review;
+  const currentLedger = Number(options.currentLedger);
+  const maxLedgerWindow = options.maxLedgerWindow ?? MAX_AUTHORIZATION_LEDGER_WINDOW;
+  const estimatedLedgerCloseSeconds = options.estimatedLedgerCloseSeconds ?? STELLAR_LEDGER_CLOSE_SECONDS;
+
+  if (!Number.isSafeInteger(currentLedger) || currentLedger <= 0) {
+    throw new AuthorizationGuardError("Current Stellar ledger is invalid.", "X402_CURRENT_LEDGER_INVALID");
+  }
+
+  if (
+    !Number.isSafeInteger(maxLedgerWindow)
+    || maxLedgerWindow <= 0
+    || maxLedgerWindow > MAX_AUTHORIZATION_LEDGER_WINDOW
+    || !Number.isFinite(estimatedLedgerCloseSeconds)
+    || estimatedLedgerCloseSeconds <= 0
+    || estimatedLedgerCloseSeconds > 60
+  ) {
+    throw new AuthorizationGuardError(
+      "Authorization ledger-window configuration is invalid.",
+      "X402_AUTHORIZATION_WINDOW_INVALID",
+    );
+  }
+
+  if (!Number.isSafeInteger(expirationLedger) || expirationLedger <= currentLedger) {
+    throw new AuthorizationGuardError("Payment authorization has expired.", "X402_AUTHORIZATION_EXPIRED");
+  }
+
+  const now = options.now ?? Date.now();
+  if (!Number.isSafeInteger(now) || now <= 0
+    || (options.deadline !== undefined && (!Number.isSafeInteger(options.deadline)
+      || options.deadline <= now || options.deadline > now + intent.maxTimeoutSeconds * 1_000))) {
+    throw new AuthorizationGuardError("Payment review deadline is invalid or expired.", "X402_PAYMENT_DEADLINE_INVALID");
+  }
+  const remainingSeconds = options.deadline === undefined
+    ? intent.maxTimeoutSeconds : (options.deadline - now) / 1_000;
+  const timeoutLedgerWindow = options.deadline === undefined
+    ? Math.ceil(remainingSeconds / estimatedLedgerCloseSeconds)
+    : Math.ceil(remainingSeconds / estimatedLedgerCloseSeconds);
+  const allowedLedgerWindow = Math.min(maxLedgerWindow, timeoutLedgerWindow);
+
+  if (expirationLedger > currentLedger + allowedLedgerWindow) {
+    throw new AuthorizationGuardError(
+      "Payment authorization lifetime exceeds the payment timeout or policy limit.",
+      "X402_AUTHORIZATION_TOO_LONG",
+      {allowedLedgerWindow, timeoutLedgerWindow},
+    );
+  }
+
+  return review;
 };
