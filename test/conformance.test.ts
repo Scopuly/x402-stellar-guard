@@ -26,9 +26,7 @@ test("wallet conformance verifies the safe signature and required rejections", a
         request += 1;
         if (request > 1) throw new Error("Rejected by test wallet policy");
         return {
-          signedAuthEntry: signer.sign(Buffer.from(
-            authorizationPayloadHash(authEntry, Networks.TESTNET),
-          )).toString("base64"),
+          signedAuthEntry: Buffer.from(signer.sign(authorizationPayloadHash(authEntry, Networks.TESTNET))).toString("base64"),
           signerAddress: signer.publicKey(),
         };
       },
@@ -86,9 +84,7 @@ test("wallet conformance does not treat malformed signing responses as policy re
         request += 1;
         if (request > 1) return {signedAuthEntry: "not-base64"};
         return {
-          signedAuthEntry: signer.sign(Buffer.from(
-            authorizationPayloadHash(authEntry, Networks.TESTNET),
-          )).toString("base64"),
+          signedAuthEntry: Buffer.from(signer.sign(authorizationPayloadHash(authEntry, Networks.TESTNET))).toString("base64"),
           signerAddress: signer.publicKey(),
         };
       },

@@ -24,7 +24,7 @@ The safety model in this repository was derived from the x402 implementation pat
 - reusable guard and wallet conformance reports;
 - a published Scopuly provider adapter.
 
-Guard 0.2.0 is imported by the Scopuly extension and signer for
+The Scopuly extension and signer use Guard for
 independent PAYMENT-REQUIRED parsing, exact transfer binding and final ledger /
 absolute-deadline validation. The explicit provider method is `signX402Payment`;
 its adapter never falls back to generic `signAuthEntry`.

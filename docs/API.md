@@ -1,6 +1,6 @@
 # API reference
 
-This reference describes the public API of `@scopuly/x402-stellar-guard` 0.2.x. The package is ESM-only and does not sign or submit payments.
+This reference describes the public API of `@scopuly/x402-stellar-guard` 0.3.x. The package is ESM-only and does not sign or submit payments.
 
 ## Main entry point
 
@@ -31,19 +31,23 @@ Options accept a `GuardPolicy` and an explicit localhost exception for local dev
 
 ### Soroban authorization
 
-`inspectDirectTokenTransfer({invocation, networkPassphrase, assets})` decodes one SEP-41 `transfer(from, to, amount)` invocation. It reports issues and rejects nested authorization semantics.
+`reviewAuthorizationIntent(authEntry, networkPassphrase, intent)` checks the structure and exact transfer for preview. Before signing, call `guardAuthorizationEntry` with a fresh ledger and the original review deadline.
 
-`guardAuthorizationEntry(authEntry, networkPassphrase, intent, options)` binds a padded Base64 Soroban authorization preimage to a previously reviewed intent.
+`inspectDirectTokenTransfer({invocation, networkPassphrase, assets})` takes a Stellar SDK 17 invocation and decodes one SEP-41 `transfer(from, to, amount)` invocation. It reports issues and rejects nested authorization semantics.
+
+`guardAuthorizationEntry(authEntry, networkPassphrase, intent, options)` binds a canonical padded Base64 Soroban authorization preimage to a previously reviewed intent.
 
 Options:
 
 - `currentLedger`: required fresh ledger sequence;
 - `maxLedgerWindow`: optional local ceiling, never above the built-in ceiling;
 - `estimatedLedgerCloseSeconds`: optional live estimate, default `5`.
+- `deadline` is the wallet's original absolute expiry in Unix milliseconds.
+- `now` overrides the current time in Unix milliseconds for deterministic tests.
 
-The allowed expiry is the smaller of the local ledger-window ceiling and `ceil(intent.maxTimeoutSeconds / estimatedLedgerCloseSeconds)`.
+The allowed ledger window is the smaller of the local ceiling and `ceil(remainingSeconds / estimatedLedgerCloseSeconds)`. A supplied deadline must still be in the future and within the original timeout. Without a deadline, the guard uses the intent timeout.
 
-`authorizationPayloadHash(authEntry, networkPassphrase)` returns the 32-byte payload hash used for SEP-43 Ed25519 auth-entry signing.
+`authorizationPayloadHash(authEntry, networkPassphrase)` returns the 32-byte `Uint8Array` payload hash used for SEP-43 Ed25519 auth-entry signing.
 
 ### Explicit approval
 

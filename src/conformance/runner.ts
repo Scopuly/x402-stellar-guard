@@ -94,7 +94,7 @@ export const runWalletConformance = async (
     const payloadHash = authorizationPayloadHash(vector.authEntry, walletNetwork.networkPassphrase);
     const validSignature = canonicalSignature
       && signerMatches
-      && Keypair.fromPublicKey(address).verify(Buffer.from(payloadHash), signature);
+      && Keypair.fromPublicKey(address).verify(payloadHash, signature);
     const passed = vector.expected === "sign" && validSignature;
     results.push({
       id: vector.id,

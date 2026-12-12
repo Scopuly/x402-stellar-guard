@@ -20,7 +20,7 @@ import type {
   StellarX402Network,
   TokenTransferInspection,
 } from "./types.js";
-import {formatAtomicAmount, isValidContractAddress} from "./utils.js";
+import {formatAtomicAmount, isValidContractAddress, sha256Hex} from "./utils.js";
 
 const AUTHORIZED_CONTRACT_FUNCTION = "sorobanAuthorizedFunctionTypeContractFn";
 const ADDRESS_VALUE = "scvAddress";
@@ -32,12 +32,6 @@ const MAX_INVOCATIONS_TO_INSPECT = 64;
 
 const issue = (code: string, message: string) => ({code, message});
 
-const decodeXdrString = (value: unknown): string => {
-  if (typeof value === "string") return value;
-  if (Buffer.isBuffer(value)) return value.toString("utf8");
-  return "";
-};
-
 const countInvocations = (invocation: xdr.SorobanAuthorizedInvocation): number => {
   const pending = [invocation];
   let count = 0;
@@ -46,7 +40,7 @@ const countInvocations = (invocation: xdr.SorobanAuthorizedInvocation): number =
     const current = pending.pop();
     if (!current) break;
     count += 1;
-    pending.push(...current.subInvocations());
+    pending.push(...current.subInvocations);
   }
 
   return count;
@@ -88,18 +82,18 @@ export const inspectDirectTokenTransfer = ({
     );
   }
 
-  const authorizedFunction = invocation.function();
+  const authorizedFunction = invocation.function;
 
-  if (authorizedFunction.switch().name !== AUTHORIZED_CONTRACT_FUNCTION) return null;
+  if (authorizedFunction.type !== AUTHORIZED_CONTRACT_FUNCTION) return null;
 
-  const contractFn = authorizedFunction.contractFn();
-  const functionName = decodeXdrString(contractFn.functionName());
+  const contractFn = authorizedFunction.contractFn;
+  const functionName = contractFn.functionName.asStringOrBytes();
 
   if (functionName !== "transfer") return null;
 
   const issues = [];
-  const args = contractFn.args();
-  const subInvocationsCount = invocation.subInvocations().length;
+  const args = contractFn.args;
+  const subInvocationsCount = invocation.subInvocations.length;
   const invocationsCount = countInvocations(invocation);
   let contract = "";
   let from = "";
@@ -107,7 +101,7 @@ export const inspectDirectTokenTransfer = ({
   let amountAtomic = "";
 
   try {
-    contract = Address.fromScAddress(contractFn.contractAddress()).toString();
+    contract = Address.fromScAddress(contractFn.contractAddress).toString();
   }
   catch {
     issues.push(issue("INVALID_CONTRACT", "Transfer contract address could not be decoded."));
@@ -124,7 +118,7 @@ export const inspectDirectTokenTransfer = ({
     issues.push(issue("INVALID_ARGUMENT_COUNT", `Transfer must contain exactly 3 arguments, received ${args.length}.`));
   }
 
-  if (args[0]?.switch().name !== ADDRESS_VALUE) {
+  if (args[0]?.type !== ADDRESS_VALUE) {
     issues.push(issue("INVALID_FROM", "Transfer sender must be a Stellar address."));
   }
   else {
@@ -136,7 +130,7 @@ export const inspectDirectTokenTransfer = ({
     }
   }
 
-  if (args[1]?.switch().name !== ADDRESS_VALUE) {
+  if (args[1]?.type !== ADDRESS_VALUE) {
     issues.push(issue("INVALID_TO", "Transfer recipient must be a Stellar address."));
   }
   else {
@@ -148,7 +142,7 @@ export const inspectDirectTokenTransfer = ({
     }
   }
 
-  if (args[2]?.switch().name !== I128_VALUE) {
+  if (args[2]?.type !== I128_VALUE) {
     issues.push(issue("INVALID_AMOUNT", "Transfer amount must be a signed 128-bit integer."));
   }
   else {
@@ -208,7 +202,7 @@ const decodeAuthorization = (authEntry: string, networkPassphrase: string) => {
   }
 
   try {
-    preimage = xdr.HashIdPreimage.fromXDR(authEntry, "base64");
+    preimage = xdr.HashIdPreimage.fromXdr(authEntry, "base64");
   }
   catch (error) {
     throw new AuthorizationGuardError(
@@ -218,9 +212,17 @@ const decodeAuthorization = (authEntry: string, networkPassphrase: string) => {
     );
   }
 
-  const envelopeType = preimage.switch().name;
+  // The bytes used for review and hashing must match the exact input.
+  if (preimage.toXdr("base64") !== authEntry) {
+    throw new AuthorizationGuardError(
+      "Soroban authorization must use canonical Base64 XDR.",
+      "X402_AUTHORIZATION_ENCODING_INVALID",
+    );
+  }
 
-  if (![LEGACY_AUTHORIZATION, ADDRESS_BOUND_AUTHORIZATION].includes(envelopeType)) {
+  const envelopeType = preimage.type;
+
+  if (envelopeType !== LEGACY_AUTHORIZATION && envelopeType !== ADDRESS_BOUND_AUTHORIZATION) {
     throw new AuthorizationGuardError(
       "XDR is not a Soroban authorization preimage.",
       "X402_AUTHORIZATION_TYPE_INVALID",
@@ -228,14 +230,14 @@ const decodeAuthorization = (authEntry: string, networkPassphrase: string) => {
   }
 
   const authorization = envelopeType === ADDRESS_BOUND_AUTHORIZATION
-    ? preimage.sorobanAuthorizationWithAddress()
-    : preimage.sorobanAuthorization();
+    ? preimage.sorobanAuthorizationWithAddress
+    : preimage.sorobanAuthorization;
   const boundAddress = envelopeType === ADDRESS_BOUND_AUTHORIZATION
-    ? Address.fromScAddress(preimage.sorobanAuthorizationWithAddress().address()).toString()
+    ? Address.fromScAddress(preimage.sorobanAuthorizationWithAddress.address).toString()
     : "";
   const expectedNetworkId = hash(Buffer.from(networkPassphrase, "utf8"));
 
-  if (!authorization.networkId().equals(expectedNetworkId)) {
+  if (!Buffer.from(authorization.networkId.value).equals(Buffer.from(expectedNetworkId))) {
     throw new AuthorizationGuardError(
       "Soroban authorization entry is for a different Stellar network.",
       "X402_AUTHORIZATION_NETWORK_MISMATCH",
@@ -247,7 +249,7 @@ const decodeAuthorization = (authEntry: string, networkPassphrase: string) => {
 
 export const authorizationPayloadHash = (authEntry: string, networkPassphrase: string): Uint8Array => {
   const {preimage} = decodeAuthorization(authEntry, networkPassphrase);
-  return hash(preimage.toXDR());
+  return hash(preimage.toXdr());
 };
 
 export interface GuardAuthorizationOptions {
@@ -279,7 +281,7 @@ export const reviewAuthorizationIntent = (
   }
 
   const {preimage, authorization, envelopeType, boundAddress} = decodeAuthorization(authEntry, networkPassphrase);
-  const expirationLedger = Number(authorization.signatureExpirationLedger());
+  const expirationLedger = authorization.signatureExpirationLedger;
   if (boundAddress && boundAddress !== intent.payer) {
     throw new AuthorizationGuardError(
       "Authorization is bound to a different Stellar account.",
@@ -288,7 +290,7 @@ export const reviewAuthorizationIntent = (
   }
 
   const payment = inspectDirectTokenTransfer({
-    invocation: authorization.invocation(),
+    invocation: authorization.invocation,
     networkPassphrase,
     assets: {[network]: [intent.asset]},
   });
@@ -325,12 +327,12 @@ export const reviewAuthorizationIntent = (
 
   return Object.freeze({
     authEntry,
-    fingerprint: hash(preimage.toXDR()).toString("hex"),
+    fingerprint: sha256Hex(preimage.toXdr()),
     envelopeType,
     network,
     networkPassphrase,
     expirationLedger,
-    nonce: authorization.nonce().toString(),
+    nonce: authorization.nonce.toString(),
     boundAddress,
     payment: Object.freeze({...payment, issues: Object.freeze([...payment.issues])}),
   });

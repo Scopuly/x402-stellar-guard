@@ -115,8 +115,8 @@ const canonicalize = (value: unknown): unknown => {
 export const canonicalJson = (value: unknown): string => JSON.stringify(canonicalize(value));
 
 export const sha256Hex = (value: string | Uint8Array): string => {
-  const bytes = typeof value === "string" ? Buffer.from(value, "utf8") : Buffer.from(value);
-  return hash(bytes).toString("hex");
+  const bytes = typeof value === "string" ? Buffer.from(value, "utf8") : value;
+  return Buffer.from(hash(bytes)).toString("hex");
 };
 
 export const sanitizeText = (value: unknown, maxLength = 256): string => (

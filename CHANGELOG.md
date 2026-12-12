@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## 0.3.0 - 2026-12-12
+
+- Migrate Soroban authorization review and conformance checks to Stellar SDK 17.5.0. Node.js 22.12.0 or later is required.
+- Use SDK 17 XDR objects with `inspectDirectTokenTransfer`. Integrations on SDK 16 can continue passing canonical padded Base64 XDR to `reviewAuthorizationIntent` and `guardAuthorizationEntry`.
+- Preserve legacy and CAP-71 authorization hashes, payment fingerprints and replay records. Encode the raw `Uint8Array` from `authorizationPayloadHash` explicitly when displaying hex.
+- Reject noncanonical Base64 inputs and require the exact SEP-41 `transfer` symbol.
+- Exclude TypeScript build configuration from the npm package and refresh development dependencies in the lockfile.
+
 ## 0.2.1 - 2026-12-03
 
 This release fixes important issues in payment authorization and receipt handling. Developers using earlier versions should upgrade to `0.2.1`.
@@ -28,5 +36,5 @@ Notable changes are documented here. This project follows [Semantic Versioning](
 - Added restrictive policy composition, budgets, approval tokens, payment ledger, and receipt recovery.
 - Added Scopuly provider adapter, guard conformance, wallet conformance, and read-only CLI.
 
-[Unreleased]: https://github.com/Scopuly/x402-stellar-guard/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Scopuly/x402-stellar-guard/compare/v0.3.0...HEAD
 [0.1.0]: https://github.com/Scopuly/x402-stellar-guard/releases/tag/v0.1.0
