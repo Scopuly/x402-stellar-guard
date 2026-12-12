@@ -1,6 +1,6 @@
 {
   "name": "@scopuly/x402-stellar-guard",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Wallet-grade safety, policy, receipt, and conformance tooling for x402 payments on Stellar.",
   "type": "module",
   "license": "Apache-2.0",
@@ -24,7 +24,7 @@
     "conformance"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "packageManager": "npm@11.14.1",
   "files": [
@@ -35,9 +35,7 @@
     "NOTICE",
     "SECURITY.md",
     "CHANGELOG.md",
-    "src",
-    "tsconfig.json",
-    "tsconfig.build.json"
+    "src"
   ],
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -70,7 +68,7 @@
     "prepublishOnly": "npm run release:check"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^16.4.1",
+    "@stellar/stellar-sdk": "17.5.0",
     "buffer": "^6.0.3"
   },
   "devDependencies": {

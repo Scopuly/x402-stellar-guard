@@ -6,7 +6,6 @@ import {
   nativeToScVal,
   xdr,
 } from "@stellar/stellar-sdk";
-import {Buffer} from "buffer";
 
 import {SCOPULY_SAFETY_LIMITS_ATOMIC, STELLAR_USDC_ASSETS} from "../constants.js";
 
@@ -36,7 +35,7 @@ const createInvocation = ({
 }): xdr.SorobanAuthorizedInvocation => {
   const contractFn = new xdr.InvokeContractArgs({
     contractAddress: Address.fromString(contract).toScAddress(),
-    functionName: Buffer.from(functionName),
+    functionName,
     args: [
       nativeToScVal(from, {type: "address"}),
       nativeToScVal(to, {type: "address"}),
@@ -63,7 +62,7 @@ const createPreimage = ({
 }): string => {
   const credentials = new xdr.SorobanAddressCredentials({
     address: Address.fromString(address).toScAddress(),
-    nonce: xdr.Int64.fromString("402"),
+    nonce: 402n,
     signatureExpirationLedger: 0,
     signature: xdr.ScVal.scvVec([]),
   });
@@ -74,7 +73,7 @@ const createPreimage = ({
       : xdr.SorobanCredentials.sorobanCredentialsAddress(credentials),
   });
 
-  return buildAuthorizationEntryPreimage(entry, expirationLedger, Networks.TESTNET).toXDR("base64");
+  return buildAuthorizationEntryPreimage(entry, expirationLedger, Networks.TESTNET).toXdr("base64");
 };
 
 export const createWalletConformanceVectors = (

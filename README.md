@@ -8,7 +8,7 @@ Wallet-grade safety, policy, receipts, and conformance tooling for x402 v2 payme
 
 Built and maintained by [Scopuly](https://scopuly.com). The package is based on the payment-safety boundaries implemented in Scopuly Mobile and its paired browser extension.
 
-> Status: `0.2.1` public preview. The API is intentionally limited to Stellar `exact` payments with explicit user approval. This package has not received an independent security audit. Do not enable unattended Mainnet spending with this release.
+> Status: `0.3.0` public preview. The API is intentionally limited to Stellar `exact` payments with explicit user approval. This package has not received an independent security audit. Do not enable unattended Mainnet spending with this release.
 
 ## Why this exists
 
@@ -35,7 +35,11 @@ The package never stores secret keys, signs autonomously, submits transactions, 
 npm install @scopuly/x402-stellar-guard
 ```
 
-Node.js 22 or newer is required. The package is ESM-only. Browser and hybrid-wallet runtimes need standard `fetch`, `crypto.getRandomValues`, `TextDecoder`, and storage-compatible APIs.
+Node.js 22.12.0 or newer is required. The package is ESM-only. Browser and hybrid-wallet runtimes need standard `fetch`, `crypto.getRandomValues`, `TextDecoder`, and storage-compatible APIs.
+
+### Upgrading from 0.2.x
+
+Guard 0.3.0 uses Stellar SDK 17.5.0. The Base64 authorization APIs accept both legacy and address-bound preimages. Keep existing replay journals and payment records. Pass SDK 17 invocation objects to `inspectDirectTokenTransfer`. Integrations that use another SDK version should exchange canonical Base64 XDR instead of sharing SDK objects. See [Compatibility](docs/COMPATIBILITY.md) for byte encodings.
 
 ## Safe signing flow
 
@@ -136,7 +140,7 @@ const report = await runWalletConformance({
 });
 ```
 
-The suite covers the legacy and CAP-71-compatible authorization-preimage boundaries used by Stellar SDK 16.x. It checks a safe transfer and rejects wrong account, hidden sub-invocation, cross-network asset, excessive amount, and expired authorization vectors. Run it only with a disposable Testnet account.
+The suite covers the legacy and CAP-71-compatible authorization-preimage boundaries supported by Stellar SDK 17.5.0. It checks a safe transfer and rejects wrong account, hidden sub-invocation, cross-network asset, excessive amount, and expired authorization vectors. Run it only with a disposable Testnet account.
 
 ## CLI
 

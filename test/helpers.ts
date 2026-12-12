@@ -5,7 +5,6 @@ import {
   nativeToScVal,
   xdr,
 } from "@stellar/stellar-sdk";
-import {Buffer} from "buffer";
 
 import {STELLAR_USDC_ASSETS} from "../src/constants.js";
 import type {StorageLike} from "../src/types.js";
@@ -46,6 +45,8 @@ export const createAuthEntry = ({
   boundAddress = from,
   credentialVersion = "v2",
   subInvocations = [],
+  nonce = 42n,
+  functionName = "transfer",
 }: {
   from?: string;
   to?: string;
@@ -55,10 +56,12 @@ export const createAuthEntry = ({
   boundAddress?: string;
   credentialVersion?: "legacy" | "v2";
   subInvocations?: xdr.SorobanAuthorizedInvocation[];
+  nonce?: bigint;
+  functionName?: string | Uint8Array;
 } = {}): string => {
   const contractFn = new xdr.InvokeContractArgs({
     contractAddress: Address.fromString(contract).toScAddress(),
-    functionName: Buffer.from("transfer"),
+    functionName,
     args: [
       nativeToScVal(from, {type: "address"}),
       nativeToScVal(to, {type: "address"}),
@@ -71,7 +74,7 @@ export const createAuthEntry = ({
   });
   const credentials = new xdr.SorobanAddressCredentials({
     address: Address.fromString(boundAddress).toScAddress(),
-    nonce: xdr.Int64.fromString("42"),
+    nonce,
     signatureExpirationLedger: 0,
     signature: xdr.ScVal.scvVec([]),
   });
@@ -82,5 +85,5 @@ export const createAuthEntry = ({
       : xdr.SorobanCredentials.sorobanCredentialsAddress(credentials),
   });
 
-  return buildAuthorizationEntryPreimage(entry, expirationLedger, Networks.TESTNET).toXDR("base64");
+  return buildAuthorizationEntryPreimage(entry, expirationLedger, Networks.TESTNET).toXdr("base64");
 };
